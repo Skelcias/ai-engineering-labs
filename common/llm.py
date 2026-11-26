@@ -3,8 +3,9 @@ import time
 
 from dataclasses import dataclass, asdict
 from openai import OpenAI
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from dotenv import load_dotenv
+from typing import Any
 
 load_dotenv()
 
@@ -39,18 +40,27 @@ class LLMResult:
 
 
 def complete(
-    messages, provider="mistral", model=None, response_model=None
+    messages: list[dict],
+    provider: str = "openai",
+    model: str | None = None,
+    response_model: type[BaseModel] | None = None,
+    **kwargs: Any,
 ) -> LLMResult:
     client = _get_client(provider)
     model = model or PROVIDERS[provider]["model"]
 
     start = time.perf_counter()
     if response_model is not None:
-        completion = client.chat.completions.parse(
-            model=model, messages=messages, response_format=response_model
-        )
+        try:
+            completion = client.chat.completions.parse(
+                model=model, messages=messages, response_format=response_model, **kwargs
+            )
+        except ValidationError as e:
+            print(f"Erreur de validation Pydantic (le parse a échoué) : {e}")
     else:
-        completion = client.chat.completions.create(model=model, messages=messages)
+        completion = client.chat.completions.create(
+            model=model, messages=messages, **kwargs
+        )
     latency = time.perf_counter() - start
     message = completion.choices[0].message
     return LLMResult(
@@ -60,7 +70,10 @@ def complete(
         model=model,
         input_tokens=completion.usage.prompt_tokens,
         output_tokens=completion.usage.completion_tokens,
-        reasoning_tokens=completion.usage.completion_tokens_details.reasoning_tokens,
+        reasoning_tokens=(
+            getattr(completion.usage.completion_tokens_details, "reasoning_tokens", 0)
+            or 0
+        ),
         latency_s=latency,
     )
 
