@@ -44,7 +44,10 @@ results_dir.mkdir(parents=True, exist_ok=True)
 for provider in PROVIDERS:
 
     result = complete(
-        messages=messages, provider=provider, response_model=CustomerRequest
+        messages=messages,
+        provider=provider,
+        response_model=CustomerRequest,
+        reasoning_effort="low",
     )
 
     print(
