@@ -8,8 +8,8 @@ Every exercise and lab, filed by domain ID (DD.SS).
 | ID | Concept | Code | Status | Key result |
 |---|---|---|---|---|
 | 04.1 | Neurons & networks (forward pass) | [04.1](concepts/04-deep-learning/04.1-neural-network) | ✅ | NumPy MLP 784-16-16-10, He init, 13,002 params checked |
-| 04.2 | Cost functions | — | ⏳ | |
-| 04.3 | Gradient descent | — | ⏳ | |
+| 04.2 | Cost functions | [04.2](concepts/04-deep-learning/04.2-cost-function) | ✅ | Softmax + SSE on MLP output, stable softmax, cost bounded in [0, 2] |
+| 04.3 | Gradient descent | [04.3](concepts/04-deep-learning/04.3-gradient-descent) | ✅ | 1D GD on (x − 3)², 4 learning rates: converges iff 0 < η < 1 |
 | 04.4 | Backpropagation | — | ⏳ | |
 
 ## Labs
