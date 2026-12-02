@@ -3,7 +3,7 @@ import time
 
 from dataclasses import dataclass, asdict
 from openai import OpenAI
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 from dotenv import load_dotenv
 from typing import Any
 
@@ -51,12 +51,9 @@ def complete(
 
     start = time.perf_counter()
     if response_model is not None:
-        try:
-            completion = client.chat.completions.parse(
-                model=model, messages=messages, response_format=response_model, **kwargs
-            )
-        except ValidationError as e:
-            print(f"Erreur de validation Pydantic (le parse a échoué) : {e}")
+        completion = client.chat.completions.parse(
+            model=model, messages=messages, response_format=response_model, **kwargs
+        )
     else:
         completion = client.chat.completions.create(
             model=model, messages=messages, **kwargs
