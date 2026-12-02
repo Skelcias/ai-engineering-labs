@@ -1,0 +1,31 @@
+{
+    "name": "01_chain_127_messages_provider_openai_extract-medium_reply-low",
+    "config": {
+        "provider": "openai",
+        "extract_reasoning_effort": "medium",
+        "reply_reasoning_effort": "low"
+    },
+    "n_messages": 127,
+    "metrics": {
+        "intent_accuracy": 98.43,
+        "order_accuracy": 100.0,
+        "hallucination_rate": 0.0,
+        "error_rate": 0.0,
+        "intent_accuracy_by_intent": {
+            "cancel_order": 100.0,
+            "change_shipping_address": 100.0,
+            "complaint": 100.0,
+            "contact_human_agent": 100.0,
+            "get_refund": 90.48,
+            "track_order": 100.0
+        }
+    },
+    "kpis": {
+        "input_tokens": 52487,
+        "output_tokens": 11568,
+        "reasoning_tokens": 2978,
+        "total_cost_usd": 0.011033,
+        "latency_p50_s": 2.92,
+        "latency_p95_s": 4.19
+    }
+}

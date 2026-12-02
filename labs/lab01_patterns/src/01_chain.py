@@ -9,7 +9,7 @@ from support.eval import load_eval_set, run_eval
 """ Workflow n°1 : Chaining LLM -> Code -> LLM """
 
 EXTRACT_REASONING_EFFORT = "medium"
-N_PER_INTENT = 1
+N_PER_INTENT = None
 REPLY_REASONING_EFFORT = "low"
 PROVIDER = "openai"
 CONFIG = {
