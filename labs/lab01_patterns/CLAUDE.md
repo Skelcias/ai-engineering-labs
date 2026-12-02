@@ -42,45 +42,48 @@ Par message, puis agrégées sur l'ensemble :
 - `intent_ok` : l'intent prédit est l'intent attendu ;
 - `order_ok` : l'`order_id` prédit est celui attendu (`None` prédit pour `None` attendu compte juste) ;
 - `hallucination` : `None` attendu mais un id prédit ;
-- `parse_failed` : la sortie structurée est invalide ;
+- `error` : `None`, `"refusal"` ou nom de l'exception du SDK ;
 - tokens d'entrée, de sortie et de raisonnement, latence, coût estimé.
 
 ## Terminé quand
 - [ ] Les scripts 01 à 06 tournent sur les 120 messages et écrivent leurs résultats
-- [ ] Réglage de `reasoning_effort` par nœud sur 01_chain : coût et latence (Bitext trop simple pour que la précision bouge)
+- [x] Réglage de `reasoning_effort` par nœud sur 01_chain : `low` sur la réponse ne change presque rien (tâche trop simple)
 - [ ] Tests pytest sur la partie code (`check`, métriques) et CI GitHub Actions
 - [ ] README : tableau comparatif des patterns et 3 enseignements
 - [ ] Arthur sait expliquer à l'oral quand choisir chaque pattern
 
 ## Où j'en suis
-Mis à jour à chaque fin de séance. Dernière séance : 26 nov. 2026 (matin).
+Mis à jour à chaque fin de séance. Dernière séance : 30 nov. 2026.
 
 **Fait**
-- Données préparées. 00_hello validé.
-- `common/llm.py` : `complete()` typé, transmet `**kwargs` au SDK (`reasoning_effort`, etc.).
-- 01_chain fonctionne de bout en bout :
-  - `extract()` → `check()` → `draft_reply()` (prompt par statut : `need_order_id`, `order_not_found`, `ok`) ;
-  - `score()` : `intent_ok`, `order_ok`, `hallucination` (taux sur les messages sans id) ;
-  - écrit `results/01_chain_<effort>_<provider>.jsonl` et un résumé JSON (config, métriques, tokens, coût, latence moyenne) ;
-  - coût : `completion_tokens` inclut déjà les `reasoning_tokens`, ils sont soustraits pour ne pas les compter deux fois.
-- Premier run : 10 messages, `medium` : 100 % intent et order, 0 parse failed, 2,8 s/msg, 0,0011 $.
-- README du lab rédigé.
+- 01_chain fonctionne de bout en bout : `extract()` → `check()` → `draft_reply()`, scoring, JSONL + résumé JSON.
+- Jeu de test : 5 messages par intent (30) + `data/edge_cases.json` (7 cas écrits à la main :
+  `cancel_order` sans id, id inexistant `1511`, `track_order` sans id, 4 distracteurs numériques).
+- Erreurs : `try/except openai.OpenAIError` dans `run_chain()`, champ `error`. `complete()` laisse remonter les exceptions.
+- `EXTRACT_REASONING_EFFORT="medium"`, `REPLY_REASONING_EFFORT="low"`, les deux dans le nom de fichier et le résumé.
+- Run 37 messages : 100 % intent et order, 0 % hallucination (distracteurs compris), 0 erreur,
+  p50 2,7 s, p95 3,5 s, 0,0033 $. `low` sur la réponse : 26 vs 28 tokens de raisonnement/msg, gain négligeable.
+- Error analysis faite sur le run 33 et le run 37.
+
+**Décisions**
+- `check_reply` (assertions regex sur la réponse) abandonné : faible valeur. Remplacé plus tard par un LLM-as-judge
+  (sert aussi d'évaluateur au pattern 05).
 
 **Problèmes repérés**
-- `SAMPLE_MESSAGES = DATA_MESSAGES[:10]` : les 10 sont des `cancel_order` (dataset trié par intent).
-  Le 100 % ne vaut rien, et `hallucinations` vaut `null` (aucun message sans id).
-- `common/llm.py` : le `except ValidationError` affiche l'erreur puis continue, et `completion` n'est
-  pas défini → `UnboundLocalError`. De plus, le vrai cas réaliste est `LengthFinishReasonError`.
-- Ligne `parse_failed` : ne garde pas les tokens de `extract()` (coût sous-estimé, impact quasi nul).
-- `draft_reply()` et `extract()` partagent `REASONING_EFFORT`.
+- `draft_reply()` : `Order: none` dans le contexte pousse le LLM à demander un id en `ok` (1 `complaint` sur 5),
+  malgré l'interdiction dans le prompt.
+- Une réponse en français à un message anglais (« reclamation »).
+
+**À documenter dans le README** : propagation d'erreur dans la chaîne (mauvais intent → mauvais statut) ·
+`refund_amount` non évalué · pas de suivi de livraison dans les paniers · 1 erreur sur 33 = bruit
+(le message « compensations » raté puis réussi à config égale) · latence très variable d'un run à l'autre.
 
 **Prochaine action**
-Échantillon stratifié (quelques messages par intent, dont des messages sans id), relancer sur ces 10 messages et faire l'error analysis ligne à ligne.
+Corriger `Order:` dans `draft_reply()` (ne rien envoyer quand aucune commande n'est nécessaire).
 
 **Ensuite**
-1. Un `reasoning_effort` par nœud (`draft_reply` en `low` ou `none` : vérifier que le modèle l'accepte).
-2. Vérifs déterministes de la réponse : demande d'id si `need_order_id`, id cité si commande trouvée, aucune action affirmée.
-3. Remplacer `parse_failed` par un champ `error` (`refusal` / nom de l'exception) avec `try/except`.
-4. Lancer sur les 120 messages.
+1. Module d'éval partagé (dataset, `score`, agrégation, écriture des résultats).
+2. pytest sur `check`, `score`, agrégation (sans appel API), puis CI GitHub Actions.
+3. Run sur les 120 messages (240 appels), README : résultats et limites.
 
 **Questions ouvertes** : aucune
