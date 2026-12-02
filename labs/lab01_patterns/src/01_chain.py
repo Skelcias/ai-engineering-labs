@@ -1,8 +1,10 @@
 import json
+from tqdm import tqdm
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 from pydantic import BaseModel, Field
 from common.llm import complete, LLMResult
+from openai import OpenAIError
 
 """ Workflow n°1 : Chaining LLM -> Code -> LLM """
 # Unit price per 1 token in USD (Standard tier <= 272k tokens)
@@ -10,7 +12,9 @@ INPUT_TOKEN_PRICE = 0.0000001  # or 1e-7 ($0.10 / 1M tokens)
 OUTPUT_TOKEN_PRICE = 0.0000005  # or 5e-7 ($0.50 / 1M tokens)
 REASONING_TOKEN_PRICE = 0.0000005  # or 5e-7 ($0.50 / 1M tokens)
 PROVIDER = "openai"
-REASONING_EFFORT = "medium"
+EXTRACT_REASONING_EFFORT = "medium"
+REPLY_REASONING_EFFORT = "low"
+RUN_TAG = f"extract-{EXTRACT_REASONING_EFFORT}_reply-{REPLY_REASONING_EFFORT}"
 Intent = Literal[
     "cancel_order",
     "track_order",
@@ -29,23 +33,19 @@ INTENTS_NEEDING_ID = {
 
 MESSAGES_PATH = Path(__file__).parent.parent / "data" / "messages.json"
 CARTS_PATH = Path(__file__).parent.parent / "data" / "carts.json"
+EDGE_CASES_PATH = Path(__file__).parent.parent / "data" / "edge_cases.json"
 
 DATA_MESSAGES = json.loads(MESSAGES_PATH.read_text(encoding="utf-8"))
 CARTS = json.loads(CARTS_PATH.read_text(encoding="utf-8"))
+EDGE_CASES = json.loads(EDGE_CASES_PATH.read_text(encoding="utf-8"))
+
 CARTS_BY_ID = {c["id"]: c for c in CARTS}
-SAMPLE_MESSAGES = DATA_MESSAGES[:10]
-FIRST_CANCEL_ORDER = next(
-    (r for r in DATA_MESSAGES if r["intent"] == "cancel_order"), None
-)
-FIRST_COMPLAINT = next((r for r in DATA_MESSAGES if r["intent"] == "complaint"), None)
-FIRST_TRACK_ORDER_WITHOUT_ORDERID = next(
-    (
-        r
-        for r in DATA_MESSAGES
-        if r["intent"] == "track_order" and r["expected"].get("order_id") is None
-    ),
-    None,
-)
+DATASET = [
+    x
+    for intent in get_args(Intent)
+    for x in [m for m in DATA_MESSAGES if m["intent"] == intent][:5]
+]
+COMPLETE_DATASET = DATASET + EDGE_CASES
 
 
 class CustomerRequest(BaseModel):
@@ -56,7 +56,7 @@ class CustomerRequest(BaseModel):
     summary: str
 
 
-def extract(message) -> LLMResult:
+def extract(message, reasoning_effort: str = EXTRACT_REASONING_EFFORT) -> LLMResult:
     messages = [
         {
             "role": "system",
@@ -68,7 +68,7 @@ def extract(message) -> LLMResult:
         messages=messages,
         provider=PROVIDER,
         response_model=CustomerRequest,
-        reasoning_effort=REASONING_EFFORT,
+        reasoning_effort=reasoning_effort,
     )
 
 
@@ -92,6 +92,7 @@ def draft_reply(
     customer_request: CustomerRequest,
     status: str,
     order: dict | None = None,
+    reasoning_effort: str = REPLY_REASONING_EFFORT,
 ) -> LLMResult:
     str_order = ""
     if order is not None:
@@ -111,7 +112,7 @@ def draft_reply(
             - need_order_id: ask the customer for their order number.
             - order_not_found: say you could not find this order number and ask them to double-check it.
             - ok: acknowledge the request in one sentence. If an order is given, mention its id
-              and products. Say the request has been forwarded to the support team.
+              and products. Say the request has been forwarded to the support team. Never ask for an order_id 
             """,
         },
         {
@@ -127,7 +128,7 @@ def draft_reply(
     return complete(
         messages=messages,
         provider=PROVIDER,
-        reasoning_effort=REASONING_EFFORT,
+        reasoning_effort=reasoning_effort,
     )
 
 
@@ -145,40 +146,62 @@ def score(pred_intent, pred_order_id, row) -> dict:
     }
 
 
+def check_reply(status: str, order: dict | None, reply: str) -> dict[str, bool]:
+    pass
+
+
 def run_chain(row, carts) -> dict:
-    extraction = extract(row["instruction"])
-    if extraction.parsed is not None:
-        status, order = check(extraction.parsed, carts=carts)
-        reply = draft_reply(
-            row["instruction"],
-            customer_request=extraction.parsed,
-            status=status,
-            order=order,
-        )
-        total_input_tokens = extraction.input_tokens + reply.input_tokens
-        total_output_tokens = extraction.output_tokens + reply.output_tokens
-        total_reasoning_tokens = extraction.reasoning_tokens + reply.reasoning_tokens
-        total_latency_s = extraction.latency_s + reply.latency_s
-        scores = score(extraction.parsed.intent, extraction.parsed.order_id, row=row)
+    try:
+        extraction = extract(row["instruction"])
+
+        if extraction.parsed is not None:
+            status, order = check(extraction.parsed, carts=carts)
+            reply = draft_reply(
+                row["instruction"],
+                customer_request=extraction.parsed,
+                status=status,
+                order=order,
+            )
+            total_input_tokens = extraction.input_tokens + reply.input_tokens
+            total_output_tokens = extraction.output_tokens + reply.output_tokens
+            total_reasoning_tokens = (
+                extraction.reasoning_tokens + reply.reasoning_tokens
+            )
+            total_latency_s = extraction.latency_s + reply.latency_s
+            scores = score(
+                extraction.parsed.intent, extraction.parsed.order_id, row=row
+            )
+            return {
+                "instruction": row["instruction"],
+                "expected_intent": row["intent"],
+                "pred_intent": extraction.parsed.intent,
+                "expected_order_id": row["expected"].get("order_id", None),
+                "pred_order_id": extraction.parsed.order_id,
+                "status": status,
+                "reply": reply.text,
+                "intent_ok": scores["intent_ok"],
+                "order_ok": scores["order_ok"],
+                "hallucination": scores["hallucination"],
+                "error": None,
+                "input_tokens": total_input_tokens,
+                "output_tokens": total_output_tokens,
+                "reasoning_tokens": total_reasoning_tokens,
+                "latency_s": total_latency_s,
+            }
+        else:
+            return {
+                "instruction": row["instruction"],
+                "expected_intent": row["intent"],
+                "expected_order_id": row["expected"].get("order_id", None),
+                "error": "refusal",
+            }
+    except OpenAIError as e:
         return {
             "instruction": row["instruction"],
             "expected_intent": row["intent"],
-            "pred_intent": extraction.parsed.intent,
             "expected_order_id": row["expected"].get("order_id", None),
-            "pred_order_id": extraction.parsed.order_id,
-            "status": status,
-            "reply": reply.text,
-            "intent_ok": scores["intent_ok"],
-            "order_ok": scores["order_ok"],
-            "hallucination": scores["hallucination"],
-            "parse_failed": False,
-            "input_tokens": total_input_tokens,
-            "output_tokens": total_output_tokens,
-            "reasoning_tokens": total_reasoning_tokens,
-            "latency_s": total_latency_s,
+            "error": e.__class__.__name__,
         }
-    else:
-        return {"instruction": row["instruction"], "parse_failed": True}
 
 
 if __name__ == "__main__":
@@ -199,29 +222,21 @@ if __name__ == "__main__":
     #     carts=CARTS_BY_ID,
     # ) == ("ok", None)
 
-    # print("Tests done!")
-    # print(run_chain(row=FIRST_CANCEL_ORDER, carts=CARTS_BY_ID).get("reply"))
-    # print("**" * 50)
-    # print(run_chain(row=FIRST_COMPLAINT, carts=CARTS_BY_ID).get("reply"))
-    # print("**" * 50)
-    # print(
-    #     run_chain(row=FIRST_TRACK_ORDER_WITHOUT_ORDERID, carts=CARTS_BY_ID).get("reply")
-    # )
     ouput_file = (
         Path(__file__).parent.parent
         / "results"
-        / f"01_chain_{REASONING_EFFORT}_{PROVIDER}.jsonl"
+        / f"01_chain_{RUN_TAG}_{PROVIDER}_{len(COMPLETE_DATASET)}_examples.jsonl"
     )
     result_file = (
         Path(__file__).parent.parent
         / "results"
-        / f"01_chain_results_{REASONING_EFFORT}_{PROVIDER}.json"
+        / f"01_chain_results_{RUN_TAG}_{PROVIDER}_{len(COMPLETE_DATASET)}_examples.json"
     )
     metrics = {
         "intent_accuracy": 0,
         "order_accuracy": 0,
         "hallucinations": 0,
-        "parse_failed": 0,
+        "errors": 0,
     }
     kpis = {
         "input_tokens": 0,
@@ -231,10 +246,9 @@ if __name__ == "__main__":
         "total_cost": 0,
     }
     with ouput_file.open("w", encoding="utf-8") as f:
-        for sample in SAMPLE_MESSAGES:
+        for sample in tqdm(COMPLETE_DATASET, desc="Chaînage"):
             chain = run_chain(sample, carts=CARTS_BY_ID)
-            metrics["parse_failed"] += chain["parse_failed"]
-            if chain["parse_failed"] is False:
+            if chain["error"] is None:
                 metrics["intent_accuracy"] += chain["intent_ok"]
                 metrics["order_accuracy"] += chain["order_ok"]
                 metrics["hallucinations"] += chain["hallucination"]
@@ -242,14 +256,17 @@ if __name__ == "__main__":
                 kpis["output_tokens"] += chain["output_tokens"]
                 kpis["reasoning_tokens"] += chain["reasoning_tokens"]
                 kpis["latency_s"] += chain["latency_s"]
+            else:
+                metrics["errors"] += 1
             f.write(json.dumps(chain) + "\n")
     metrics["intent_accuracy"] = (
-        metrics["intent_accuracy"] / len(SAMPLE_MESSAGES)
+        metrics["intent_accuracy"] / len(COMPLETE_DATASET)
     ) * 100
-    # dividing by len(sample_messages) count a parse_failed as an error.
-    metrics["order_accuracy"] = (metrics["order_accuracy"] / len(SAMPLE_MESSAGES)) * 100
+    metrics["order_accuracy"] = (
+        metrics["order_accuracy"] / len(COMPLETE_DATASET)
+    ) * 100
     nb_without_order_id = sum(
-        1 for msg in SAMPLE_MESSAGES if msg["expected"].get("order_id") is None
+        1 for msg in COMPLETE_DATASET if msg["expected"].get("order_id") is None
     )
 
     metrics["hallucinations"] = (
@@ -265,12 +282,13 @@ if __name__ == "__main__":
         + OUTPUT_TOKEN_PRICE * kpis["output_tokens"]
         + REASONING_TOKEN_PRICE * kpis["reasoning_tokens"]
     )
-    kpis["latency_s"] /= len(SAMPLE_MESSAGES)
+    kpis["latency_s"] /= len(COMPLETE_DATASET)
 
     overall_recap = {
         "provider": PROVIDER,
-        "reasoning_effort": REASONING_EFFORT,
-        "N_messages": len(SAMPLE_MESSAGES),
+        "extract_reasoning_effort": EXTRACT_REASONING_EFFORT,
+        "reply_reasoning_effort": REPLY_REASONING_EFFORT,
+        "N_messages": len(COMPLETE_DATASET),
         **kpis,
         **metrics,
     }

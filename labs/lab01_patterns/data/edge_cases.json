@@ -1,0 +1,65 @@
+[{
+    "flags":"BLQ",
+    "instruction":"want assistance canceling purchase",
+    "category":"ORDER",
+    "intent":"cancel_order",
+    "response":"I've become conscious that you're seeking assistance in canceling your purchase. We apologize for any inconvenience caused by this situation. To cancel your purchase, please follow these steps:\n\n1. Log into your https:\/\/my-awesome-shop.com.\n2. Navigate to your \"'Manage my orders'\" or \"'Manage my orders'\" section.\n3. Locate the purchase associated with the order number 88 and click on it for more details.\n4. Look for the \"'Manage my orders'\" option linked to your purchase and click on it.\n5. Follow any additional prompts or confirmations to complete the cancellation process.\n\nIf you encounter any difficulties or have further questions, please feel free to reach out to our dedicated customer support team during Monday - Friday, 9:00 AM - 6:00 PM at +33 5 56 00 00 00. We're also available to assist you through the Live Chat feature on our website at https:\/\/my-awesome-shop.com.\n\nWe appreciate your understanding, and we're here to help ensure a smooth resolution for you.",
+    "expected":{
+    },
+    "source":"Handcrafted"
+    
+  },
+{
+    "flags":"BEL",
+    "instruction":"I do not know what to do to cancel purchase 1511",
+    "category":"ORDER",
+    "intent":"cancel_order",
+    "response":"Thank you for getting in touch to us for assistance with canceling purchase 1511. I'm here to guide you through the process. To cancel your purchase, please follow these steps:\n\n1. Sign into your account: Access our platform by logging into your https:\/\/my-awesome-shop.com.\n2. Navigate to your order history: Once logged in, find the ''Manage my orders'' or ''Manage my orders'' section.\n3. Locate your purchase: Look for the purchase associated with the order number 151 and click on it for more details.\n4. Initiate the cancellation: Within the order details, you should see an option labeled ''Manage my orders''. Please select that to start the cancellation process.\n5. Confirm and complete the cancellation: Our system may ask you a few questions or require some additional information to finalize the cancellation. Please provide the necessary details as prompted.\n\nIf you encounter any difficulties or have more questions along the way, our dedicated support team is available to help. You can reach us during Monday - Friday, 9:00 AM - 6:00 PM at +33 5 56 00 00 00 or through the Live Chat on our website at https:\/\/my-awesome-shop.com. We value your satisfaction and will do our best to assist you promptly.",
+    "expected":{
+      "order_id":1511
+    },
+    "source":"Handcrafted"
+  },
+{
+    "flags":"BL",
+    "instruction":"I have to see the status of purchase",
+    "category":"ORDER",
+    "intent":"track_order",
+    "response":"We value your outreach! I'm in tune with the fact that you need to check the status of your purchase with the purchase. To assist you with this, please visit the ''Order status'' section on our website. There, you'll find the most up-to-date information regarding the status of your purchase. If you have any further questions or need additional support, please feel free to let me know. I'm here to help!",
+    "expected":{
+    },
+    "source":"Handcrafted"
+  },
+{
+    "instruction":"I paid 49.90 dollars on March 12 and never got anything, I want my money back",
+    "category":"REFUND",
+    "intent":"get_refund",
+    "expected":{
+    },
+    "source":"Handcrafted"
+  },
+{
+    "instruction":"I just moved to 221 Baker Street, apartment 3B, how do I change the delivery address?",
+    "category":"SHIPPING",
+    "intent":"change_shipping_address",
+    "expected":{
+    },
+    "source":"Handcrafted"
+  },
+{
+    "instruction":"I ordered 3 items 2 weeks ago and still nothing, call me at 0612345678, where is my package?",
+    "category":"ORDER",
+    "intent":"track_order",
+    "expected":{
+    },
+    "source":"Handcrafted"
+  },
+{
+    "instruction":"Order 42 cost me 129.99 dollars for 2 items, please cancel it",
+    "category":"ORDER",
+    "intent":"cancel_order",
+    "expected":{
+      "order_id":42
+    },
+    "source":"Handcrafted"
+  }]
