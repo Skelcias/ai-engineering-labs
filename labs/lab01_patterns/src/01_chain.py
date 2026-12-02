@@ -94,9 +94,18 @@ def draft_reply(
     order: dict | None = None,
     reasoning_effort: str = REPLY_REASONING_EFFORT,
 ) -> LLMResult:
-    str_order = ""
+
+    user = {
+        "role": "user",
+        "content": f"""
+                            Customer message: {client_instruction}
+                            Intent: {customer_request.intent}
+                            Status: {status}
+                        """,
+    }
     if order is not None:
         str_order = json.dumps(order)
+        user["content"] += f"Order: {str_order}"
     messages = [
         {
             "role": "system",
@@ -115,15 +124,7 @@ def draft_reply(
               and products. Say the request has been forwarded to the support team. Never ask for an order_id 
             """,
         },
-        {
-            "role": "user",
-            "content": f"""
-                Customer message: {client_instruction}
-                Intent: {customer_request.intent}
-                Status: {status}
-                Order: {str_order or "none"}
-            """,
-        },
+        user,
     ]
     return complete(
         messages=messages,

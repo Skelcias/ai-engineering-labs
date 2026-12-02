@@ -1,0 +1,14 @@
+{
+    "provider": "openai",
+    "reasoning_effort": "medium",
+    "N_messages": 33,
+    "input_tokens": 13492,
+    "output_tokens": 2253,
+    "reasoning_tokens": 940,
+    "latency_s": 8.155137324636268,
+    "total_cost": 0.0029457,
+    "intent_accuracy": 96.96969696969697,
+    "order_accuracy": 100.0,
+    "hallucinations": 0.0,
+    "parse_failed": 0
+}
